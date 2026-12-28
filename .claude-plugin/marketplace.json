@@ -1,5 +1,6 @@
 {
-  "name": "cursor-plugins",
+  "name": "poteto-fork",
+  "description": "Local fork of Cursor’s marketplace for pstack and Origin Apps.",
   "owner": {
     "name": "Cursor",
     "email": "plugins@cursor.com"
