@@ -22,6 +22,8 @@ This folder is generated from \`pstack/skills\`, \`pstack/agents\`, \`pstack/${G
 
 Cursor uses \`pstack/\` directly, and Claude Code installs \`${TREE}/\`. The tree leaves out the rest of \`pstack/\`, such as \`pstack/automations\` and \`pstack/assets\`. A relative link to a pstack file that the tree leaves out points at that file on GitHub \`main\` instead.
 
+Codex installs the same tree. For skills with \`disable-model-invocation: true\`, the generator writes \`agents/openai.yaml\` with \`allow_implicit_invocation: false\` so they require explicit invocation in Codex too.
+
 After editing those sources, run \`${COMMAND}\` from the repository root and commit the result.
 `;
 
@@ -87,11 +89,13 @@ function classify(skill) {
 const classes = new Map(skills.map((skill) => [skill, classify(skill)]));
 const problems = [];
 const users = new Map();
+const explicitOnly = new Set();
 for (const [skill, { usesCursorNames, wrap }] of classes) {
   if (usesCursorNames.size > 0 && !wrap) problems.push(`skills/${skill}/SKILL.md uses Cursor names but has no H1`);
   for (const key of usesCursorNames) users.set(key, [...(users.get(key) ?? []), skill]);
   // Cursor runs a skill by its folder name and Claude Code lists it by its frontmatter `name`, so the two must match. The Agent Skills spec limits both to SKILL_NAME.
   const frontmatter = readFileSync(join(SKILLS, skill, "SKILL.md"), "utf8").match(/^---\n([\s\S]*?)\n---/)?.[1] ?? "";
+  if (/^disable-model-invocation:[ \t]*true[ \t]*(?:#.*)?$/m.test(frontmatter)) explicitOnly.add(skill);
   const name = frontmatter.match(/^name:(.*)$/m)?.[1].trim().replace(/^(["'])(.*)\1$/, "$2");
   if (name !== skill) problems.push(`skills/${skill}/SKILL.md has name ${JSON.stringify(name ?? "")}, not its folder name ${skill}`);
   if (!SKILL_NAME.test(skill) || skill.length > 64) problems.push(`skills/${skill} is not lowercase words joined by hyphens, at most 64 characters`);
@@ -132,6 +136,11 @@ function render() {
     const path = `skills/${skill}/SKILL.md`;
     const text = files.get(path).bytes.toString("utf8");
     if (wrap) files.get(path).bytes = Buffer.from(text.replace(/^(# .*)\n+/m, `$1\n\n${line}\n\n`));
+  }
+  for (const skill of explicitOnly) {
+    const path = `skills/${skill}/agents/openai.yaml`;
+    if (files.has(path)) throw new Error(`Refusing to overwrite pstack/${path}`);
+    files.set(path, { bytes: Buffer.from("policy:\n  allow_implicit_invocation: false\n"), executable: false });
   }
   files.set("LICENSE", file(join(PSTACK, "LICENSE")));
   for (const manifest of MANIFESTS) files.set(manifest, file(join(PSTACK, "plugin.json")));
